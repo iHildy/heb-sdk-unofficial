@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import AuthSuccess from './AuthSuccess';
 import Connect from './Connect';
+import { clerkPublishableKey } from './connectConfig';
 import Layout from './Layout';
-import OAuthInterstitial from './OAuthInterstitial';
+import OAuthInterstitial, { OAuthSignInFallback } from './OAuthInterstitial';
 
 export default function App() {
   const [path, setPath] = useState(window.location.pathname);
@@ -24,7 +25,7 @@ export default function App() {
   if (path === '/oauth-interstitial.html' || path === '/authorize') {
     return (
       <Layout>
-        <OAuthInterstitial />
+        {clerkPublishableKey() ? <OAuthInterstitial /> : <OAuthSignInFallback />}
       </Layout>
     );
   }

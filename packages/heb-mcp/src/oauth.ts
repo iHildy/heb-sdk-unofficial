@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
 
 
 import { resolveClerkToken, verifyClerkToken, type AuthContext } from './auth.js';
-import { renderPage } from './utils.js';
+import { renderSpaPage, spaPageConfigFromEnv } from './utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -424,26 +424,13 @@ export class ClerkOAuthProvider implements OAuthServerProvider {
     if (!auth) {
       const signInUrl = res.locals.clerkSignInUrl as string | undefined;
       const publishableKey = process.env.CLERK_PUBLISHABLE_KEY;
-      const frontendApi = process.env.CLERK_FRONTEND_URL; // e.g. https://clerk.heb-mcp.hildy.io
 
       if (signInUrl && publishableKey) {
-        // Serve an interstitial page to sync the session via Clerk JS
-        const clerkScript = `<script
-    id="clerkScript"
-    async
-    crossorigin="anonymous"
-    data-clerk-publishable-key="${publishableKey}"
-    data-clerk-frontend-api="${frontendApi || ''}" 
-    src="${frontendApi ? `${frontendApi}/npm/@clerk/clerk-js@5/dist/clerk.browser.js` : 'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js'}"
-    onload="onClerkLoad()"
-  ></script>`;
-
+        // Serve the SPA interstitial. It loads Clerk, then either sends the
+        // browser to the sign-in URL or reloads this authorize request so the
+        // session cookie is visible and a code can be issued.
         try {
-          const html = renderPage(path.join(PUBLIC_DIR, 'index.html'), {
-            CLERK_SCRIPT: clerkScript,
-            SIGN_IN_URL: signInUrl,
-          });
-
+          const html = renderSpaPage(path.join(PUBLIC_DIR, 'index.html'), spaPageConfigFromEnv(signInUrl));
           res.setHeader('Content-Type', 'text/html');
           res.send(html);
           return;
