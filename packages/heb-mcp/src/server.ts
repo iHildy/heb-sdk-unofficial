@@ -41,12 +41,22 @@ import {
 } from './oauth.js';
 import { LOCAL_COOKIE_FILE, saveSessionToFile, sessionManager } from './session.js';
 import { registerTools } from './tools.js';
-import { renderPage } from './utils.js';
+import { renderSpaPage, spaPageConfigFromEnv } from './utils.js';
 
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const PUBLIC_DIR = join(__dirname, '..', 'web', 'dist');
+
+function sendSpaPage(res: express.Response, signInUrl: string | null | undefined, label: string): void {
+  try {
+    const html = renderSpaPage(join(PUBLIC_DIR, 'index.html'), spaPageConfigFromEnv(signInUrl));
+    res.status(200).type('html').send(html);
+  } catch (err) {
+    console.error(`[heb-mcp-unofficial] Error rendering ${label}:`, err);
+    res.status(500).send('Internal server error');
+  }
+}
 
 
 
@@ -195,6 +205,8 @@ async function startRemoteServer(sessionManagerRemote: MultiTenantSessionManager
 
   app.use('/connect', authorizeContextMiddleware);
   app.use('/authorize', authorizeContextMiddleware);
+  app.use('/extension-auth-success', authorizeContextMiddleware);
+  app.use('/index.html', authorizeContextMiddleware);
 
   app.use(mcpAuthRouter({
     provider: oauthProvider,
@@ -212,50 +224,20 @@ async function startRemoteServer(sessionManagerRemote: MultiTenantSessionManager
     res.redirect('/connect');
   });
 
-  app.use(express.static(PUBLIC_DIR));
+  // index.html is a template. Never let static send it with unfilled {{...}} tokens.
+  app.get('/index.html', (_req, res) => {
+    sendSpaPage(res, res.locals.clerkSignInUrl as string | undefined, 'index page');
+  });
 
-  app.get('/connect', (req, res) => {
-    const signInUrl = res.locals.clerkSignInUrl as string | undefined;
-    const clerkPublishableKey = process.env.CLERK_PUBLISHABLE_KEY ?? '';
-    const clerkFrontendApi = process.env.CLERK_FRONTEND_URL ?? '';
-    const clerkJwtTemplate = process.env.CLERK_JWT_TEMPLATE_NAME ?? '';
+  app.use(express.static(PUBLIC_DIR, { index: false }));
 
-    const connectConfig = JSON.stringify({
-      signInUrl: signInUrl ?? null,
-      clerkPublishableKey: clerkPublishableKey || null,
-      clerkFrontendApi: clerkFrontendApi || null,
-      clerkJwtTemplate: clerkJwtTemplate || null,
-    });
-
-    const configScript = `<script>window.__connectConfig = ${connectConfig};</script>`;
-
-    const clerkScript = clerkPublishableKey 
-      ? `<script id="clerkScript" async crossorigin="anonymous" data-clerk-publishable-key="${clerkPublishableKey}" data-clerk-frontend-api="${clerkFrontendApi}" src="${clerkFrontendApi ? `${clerkFrontendApi}/npm/@clerk/clerk-js@5/dist/clerk.browser.js` : 'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js'}"></script>`
-      : '';
-
-    try {
-      const html = renderPage(join(PUBLIC_DIR, 'index.html'), {
-        CONFIG_SCRIPT: configScript,
-        CLERK_SCRIPT: clerkScript,
-      });
-
-      res.status(200).send(html);
-    } catch (err) {
-      console.error('[heb-mcp-unofficial] Error rendering connect page:', err);
-      res.status(500).send('Internal server error');
-    }
+  app.get('/connect', (_req, res) => {
+    sendSpaPage(res, res.locals.clerkSignInUrl as string | undefined, 'connect page');
   });
 
   // Landing page for post-sign-in redirect from browser extension
   app.get('/extension-auth-success', (_req, res) => {
-    try {
-      const html = renderPage(join(PUBLIC_DIR, 'index.html'));
-
-      res.status(200).send(html);
-    } catch (err) {
-      console.error('[heb-mcp-unofficial] Error rendering success page:', err);
-      res.status(500).send('Internal server error');
-    }
+    sendSpaPage(res, res.locals.clerkSignInUrl as string | undefined, 'success page');
   });
 
   app.post('/oauth/device/start', async (req, res) => {

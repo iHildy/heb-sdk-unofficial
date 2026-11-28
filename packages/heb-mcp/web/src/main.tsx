@@ -2,6 +2,7 @@ import { ClerkProvider } from '@clerk/clerk-react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { clerkPublishableKey } from './connectConfig';
 import './index.css';
 
 declare global {
@@ -15,7 +16,7 @@ declare global {
   }
 }
 
-const publishableKey = window.__connectConfig?.clerkPublishableKey || import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const publishableKey = clerkPublishableKey();
 
 if (!publishableKey && window.location.pathname !== '/extension-auth-success') {
   console.warn('Clerk publishable key not found. Authentication will not work.');
